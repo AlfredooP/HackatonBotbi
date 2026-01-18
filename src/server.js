@@ -134,6 +134,27 @@ app.post('/api/rewrite-news', async (req, res) => {
   }
 });
 
+// Función auxiliar para traducir un título
+async function translateTitle(title) {
+  try {
+    const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash-lite" });
+    
+    const prompt = `Traduce el siguiente título de noticia al español. 
+Mantén el significado exacto y hazlo conciso.
+Devuelve SOLO el título traducido sin explicaciones.
+
+TÍTULO ORIGINAL:
+${title}`;
+
+    const result = await model.generateContent(prompt);
+    const response = await result.response;
+    return response.text();
+  } catch (err) {
+    console.error('Error traduciendo título:', err.message);
+    return title; // Retorna el título original si hay error
+  }
+}
+
 // Función auxiliar para reescribir una noticia
 async function rewriteSingleNews(title, content) {
   try {
@@ -189,6 +210,7 @@ app.post('/api/auto-rewrite', async (req, res) => {
     const rewrittenArticles = await Promise.all(
       articles.map(async (article) => {
         const rewrittenText = await rewriteSingleNews(article.title, article.content);
+        const translatedTitle = await translateTitle(article.title);
         
         return {
           original: {
@@ -196,7 +218,7 @@ app.post('/api/auto-rewrite', async (req, res) => {
             description: article.description,
             content: article.content
           },
-          title: article.title,
+          title: translatedTitle,
           description: article.description,
           content: article.content,
           url: article.url,
