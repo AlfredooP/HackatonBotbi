@@ -9,8 +9,8 @@ export default function Navbar() {
           className={styles.logo}
           src="/logo.svg"
           alt="Next.js logo"
-          width={80}
-          height={60}
+          width={60}
+          height={45}
           priority
         />
 
