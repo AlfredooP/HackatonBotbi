@@ -1,8 +1,10 @@
 const express = require('express');
 const axios = require('axios');
 const cors = require('cors');
+const cron = require('node-cron');
 const { MongoClient, ServerApiVersion, ObjectId } = require('mongodb');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
+const { sendDailyNewsletter } = require('./newsletter');
 require('dotenv').config();
 
 const app = express();
@@ -35,7 +37,24 @@ async function connectMongoDB() {
     await client.db("admin").command({ ping: 1 });
     db = client.db("hackaton-botbi");
     newsCollection = db.collection("news");
+    
+    // Crear índices para colecciones de newsletter
+    const subscribersCollection = db.collection("newsletter_subscribers");
+    const recordsCollection = db.collection("newsletter_records");
+    
+    await subscribersCollection.createIndex({ email: 1 }, { unique: true }).catch(() => {});
+    await recordsCollection.createIndex({ sentAt: -1 }).catch(() => {});
+    
     console.log('Conectado a MongoDB');
+    
+    // Iniciar scheduler para envío diario del newsletter a las 8 AM
+    // Cron format: minuto hora día mes día-de-semana
+    cron.schedule('0 8 * * *', async () => {
+      console.log('Enviando newsletter diario...');
+      await sendDailyNewsletter(db);
+    });
+    
+    console.log('Scheduler de newsletter configurado: Se enviará a las 8:00 AM todos los días');
   } catch (err) {
     console.error('Error conectando a MongoDB:', err.message);
     process.exit(1);
@@ -43,25 +62,6 @@ async function connectMongoDB() {
 }
 
 connectMongoDB();
-
-// app.post('/api/chat', async (req, res) => {
-//   try {
-//     const { message } = req.body;
-
-//     const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash-lite" });
-
-//     // Generar contenido
-//     const result = await model.generateContent(message);
-//     const response = await result.response;
-//     const text = response.text();
-
-//     res.json({ reply: text });
-
-//   } catch (error) {
-//     console.error("Error con Gemini:", error);
-//     res.status(500).json({ error: "Error procesando la solicitud" });
-//   }
-// });
 
 // Proxy everything
 app.get('/api/everything', async (req, res) => {
@@ -386,6 +386,196 @@ app.get('/api/stats', async (req, res) => {
     });
   } catch (err) {
     console.error('Error fetching stats:', err.message);
+    res.status(500).json({
+      status: 'error',
+      message: 'Error: ' + err.message
+    });
+  }
+});
+
+// Endpoint para suscribirse
+app.post('/api/newsletter/subscribe', async (req, res) => {
+  try {
+    const { email } = req.body;
+
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({
+        status: 'error',
+        message: 'Email inválido'
+      });
+    }
+
+    const subscribersCollection = db.collection('newsletter_subscribers');
+    const result = await subscribersCollection.updateOne(
+      { email },
+      {
+        $set: {
+          email,
+          active: true,
+          subscribedAt: new Date(),
+          lastUpdated: new Date()
+        },
+        $setOnInsert: {
+          createdAt: new Date()
+        }
+      },
+      { upsert: true }
+    );
+
+    res.json({
+      status: 'success',
+      message: result.upsertedId 
+        ? '¡Suscripción exitosa! Recibirás el newsletter diariamente.' 
+        : 'Correo ya estaba suscrito',
+      email
+    });
+  } catch (err) {
+    console.error('Error subscribing to newsletter:', err.message);
+    res.status(500).json({
+      status: 'error',
+      message: 'Error al suscribirse: ' + err.message
+    });
+  }
+});
+
+// Endpoint para desuscribirse
+app.post('/api/newsletter/unsubscribe', async (req, res) => {
+  try {
+    const { email } = req.body;
+
+    const subscribersCollection = db.collection('newsletter_subscribers');
+    const result = await subscribersCollection.updateOne(
+      { email },
+      { $set: { active: false, unsubscribedAt: new Date() } }
+    );
+
+    if (result.matchedCount === 0) {
+      return res.status(404).json({
+        status: 'error',
+        message: 'Correo no encontrado'
+      });
+    }
+
+    res.json({
+      status: 'success',
+      message: 'Te has desuscrito del newsletter',
+      email
+    });
+  } catch (err) {
+    console.error('Error unsubscribing from newsletter:', err.message);
+    res.status(500).json({
+      status: 'error',
+      message: 'Error al desuscribirse: ' + err.message
+    });
+  }
+});
+
+// Endpoint para obtener suscriptores (admin)
+app.get('/api/newsletter/subscribers', async (req, res) => {
+  try {
+    const subscribersCollection = db.collection('newsletter_subscribers');
+    const subscribers = await subscribersCollection
+      .find()
+      .sort({ createdAt: -1 })
+      .toArray();
+
+    const activeCount = subscribers.filter(s => s.active).length;
+
+    res.json({
+      status: 'success',
+      total: subscribers.length,
+      active: activeCount,
+      inactive: subscribers.length - activeCount,
+      subscribers
+    });
+  } catch (err) {
+    console.error('Error fetching subscribers:', err.message);
+    res.status(500).json({
+      status: 'error',
+      message: 'Error: ' + err.message
+    });
+  }
+});
+
+// Endpoint para enviar newsletter manualmente
+app.post('/api/newsletter/send-now', async (req, res) => {
+  try {
+    const result = await sendDailyNewsletter(db);
+    
+    res.json({
+      status: result.success ? 'success' : 'error',
+      message: result.message,
+      data: result.statistics || null
+    });
+  } catch (err) {
+    console.error('Error sending newsletter:', err.message);
+    res.status(500).json({
+      status: 'error',
+      message: 'Error al enviar newsletter: ' + err.message
+    });
+  }
+});
+
+// Endpoint para obtener historial de newsletters enviados
+app.get('/api/newsletter/records', async (req, res) => {
+  try {
+    const { limit = 20, page = 1 } = req.query;
+    const skip = (page - 1) * limit;
+
+    const recordsCollection = db.collection('newsletter_records');
+    const records = await recordsCollection
+      .find()
+      .sort({ sentAt: -1 })
+      .limit(parseInt(limit))
+      .skip(skip)
+      .toArray();
+
+    const total = await recordsCollection.countDocuments();
+
+    res.json({
+      status: 'success',
+      total,
+      page: parseInt(page),
+      limit: parseInt(limit),
+      records
+    });
+  } catch (err) {
+    console.error('Error fetching newsletter records:', err.message);
+    res.status(500).json({
+      status: 'error',
+      message: 'Error: ' + err.message
+    });
+  }
+});
+
+// Endpoint para obtener estadísticas del newsletter
+app.get('/api/newsletter/stats', async (req, res) => {
+  try {
+    const subscribersCollection = db.collection('newsletter_subscribers');
+    const recordsCollection = db.collection('newsletter_records');
+
+    const totalSubscribers = await subscribersCollection.countDocuments();
+    const activeSubscribers = await subscribersCollection.countDocuments({ active: true });
+    const totalNewsletterssent = await recordsCollection.countDocuments();
+
+    const lastNewsletter = await recordsCollection
+      .findOne({}, { sort: { sentAt: -1 } });
+
+    res.json({
+      status: 'success',
+      subscribers: {
+        total: totalSubscribers,
+        active: activeSubscribers,
+        inactive: totalSubscribers - activeSubscribers
+      },
+      newsletters: {
+        totalSent: totalNewslettersent,
+        lastSent: lastNewsletter ? lastNewsletter.sentAt : null,
+        lastSentArticles: lastNewsletter ? lastNewsletter.articleCount : 0
+      }
+    });
+  } catch (err) {
+    console.error('Error fetching newsletter stats:', err.message);
     res.status(500).json({
       status: 'error',
       message: 'Error: ' + err.message
