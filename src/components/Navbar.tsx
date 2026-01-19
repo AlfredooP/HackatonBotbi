@@ -4,9 +4,11 @@ import { useState } from 'react';
 import styles from './Navbar.module.css';
 import Image from "next/image";
 import SubscribeModal from './SubscribeModal';
+import ContactModal from './ContactModal';
 
 export default function Navbar() {
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isSubscribeModalOpen, setIsSubscribeModalOpen] = useState(false);
+  const [isContactModalOpen, setIsContactModalOpen] = useState(false);
 
   return (
     <>
@@ -39,10 +41,15 @@ export default function Navbar() {
 
           {/* Botones */}
           <div className={styles.buttons}>
-            <button className={styles.contactBtn}>Contacto</button>
+            <button 
+              className={styles.contactBtn}
+              onClick={() => setIsContactModalOpen(true)}
+            >
+              Contacto
+            </button>
             <button 
               className={styles.getStartedBtn}
-              onClick={() => setIsModalOpen(true)}
+              onClick={() => setIsSubscribeModalOpen(true)}
             >
               Suscribirse
             </button>
@@ -50,10 +57,16 @@ export default function Navbar() {
         </div>
       </nav>
 
+      {/* Modal de contacto */}
+      <ContactModal 
+        isOpen={isContactModalOpen} 
+        onClose={() => setIsContactModalOpen(false)} 
+      />
+
       {/* Modal de suscripción */}
       <SubscribeModal 
-        isOpen={isModalOpen} 
-        onClose={() => setIsModalOpen(false)} 
+        isOpen={isSubscribeModalOpen} 
+        onClose={() => setIsSubscribeModalOpen(false)} 
       />
     </>
   );

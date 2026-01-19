@@ -2,6 +2,7 @@ const express = require('express');
 const axios = require('axios');
 const cors = require('cors');
 const cron = require('node-cron');
+const { v4: uuidv4 } = require('uuid');
 const { MongoClient, ServerApiVersion, ObjectId } = require('mongodb');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const { sendDailyNewsletter } = require('./newsletter');
@@ -44,6 +45,9 @@ async function connectMongoDB() {
     
     await subscribersCollection.createIndex({ email: 1 }, { unique: true }).catch(() => {});
     await recordsCollection.createIndex({ sentAt: -1 }).catch(() => {});
+    
+    // Crear índice único para UUID en noticias
+    await newsCollection.createIndex({ uuid: 1 }, { unique: true, sparse: true }).catch(() => {});
     
     console.log('Conectado a MongoDB');
     
@@ -256,6 +260,7 @@ app.post('/api/auto-rewrite', async (req, res) => {
               updatedAt: new Date()
             },
             $setOnInsert: {
+              uuid: uuidv4(),
               createdAt: new Date()
             }
           },
@@ -360,7 +365,10 @@ ${article.title}: ${article.content || article.description}`;
                     query: category,
                     updatedAt: new Date()
                   },
-                  $setOnInsert: { createdAt: new Date() }
+                  $setOnInsert: { 
+                    uuid: uuidv4(),
+                    createdAt: new Date() 
+                  }
                 },
                 { upsert: true }
               );
@@ -417,10 +425,25 @@ app.get('/api/saved-news', async (req, res) => {
   }
 });
 
-// Endpoint para obtener una noticia por ID
+// Endpoint para obtener una noticia por ID o UUID
 app.get('/api/saved-news/:id', async (req, res) => {
   try {
-    const article = await newsCollection.findOne({ _id: new ObjectId(req.params.id) });
+    const { id } = req.params;
+    let article;
+    
+    // Intentar buscar por UUID primero, luego por ObjectId
+    if (id.includes('-')) {
+      // Parece un UUID
+      article = await newsCollection.findOne({ uuid: id });
+    } else {
+      // Intentar como ObjectId
+      try {
+        article = await newsCollection.findOne({ _id: new ObjectId(id) });
+      } catch (e) {
+        // Si falla, buscar por UUID de todos modos
+        article = await newsCollection.findOne({ uuid: id });
+      }
+    }
     
     if (!article) {
       return res.status(404).json({
@@ -442,10 +465,25 @@ app.get('/api/saved-news/:id', async (req, res) => {
   }
 });
 
-// Endpoint para eliminar una noticia
+// Endpoint para eliminar una noticia por ID o UUID
 app.delete('/api/saved-news/:id', async (req, res) => {
   try {
-    const result = await newsCollection.deleteOne({ _id: new ObjectId(req.params.id) });
+    const { id } = req.params;
+    let result;
+    
+    // Intentar eliminar por UUID primero, luego por ObjectId
+    if (id.includes('-')) {
+      // Parece un UUID
+      result = await newsCollection.deleteOne({ uuid: id });
+    } else {
+      // Intentar como ObjectId
+      try {
+        result = await newsCollection.deleteOne({ _id: new ObjectId(id) });
+      } catch (e) {
+        // Si falla, buscar por UUID de todos modos
+        result = await newsCollection.deleteOne({ uuid: id });
+      }
+    }
     
     if (result.deletedCount === 0) {
       return res.status(404).json({
@@ -460,6 +498,31 @@ app.delete('/api/saved-news/:id', async (req, res) => {
     });
   } catch (err) {
     console.error('Error deleting news:', err.message);
+    res.status(500).json({
+      status: 'error',
+      message: 'Error: ' + err.message
+    });
+  }
+});
+
+// Endpoint para buscar noticia por UUID específicamente
+app.get('/api/saved-news/uuid/:uuid', async (req, res) => {
+  try {
+    const article = await newsCollection.findOne({ uuid: req.params.uuid });
+    
+    if (!article) {
+      return res.status(404).json({
+        status: 'error',
+        message: 'Noticia no encontrada'
+      });
+    }
+
+    res.json({
+      status: 'success',
+      article
+    });
+  } catch (err) {
+    console.error('Error fetching news by UUID:', err.message);
     res.status(500).json({
       status: 'error',
       message: 'Error: ' + err.message
