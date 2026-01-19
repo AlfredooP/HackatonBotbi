@@ -113,7 +113,7 @@
   display: flex;
   flex-direction: column;
   gap: 20px;
-  padding-bottom: 20px;
+  padding-bottom: 30px;
   border-bottom: 1px solid #eee;
 }
 
@@ -126,6 +126,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
+  margin-bottom: 10px;
 }
 
 .sectionHeader h2 {
@@ -243,6 +244,25 @@
   display: flex;
   gap: 8px;
   margin-top: auto;
+}
+
+.readMoreBtn {
+  flex: 1;
+  padding: 8px 12px;
+  background: linear-gradient(135deg, #1a73e8 0%, #1765cc 100%);
+  color: white;
+  border: none;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.readMoreBtn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 2px 8px rgba(26, 115, 232, 0.3);
 }
 
 .link {
