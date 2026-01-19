@@ -3,6 +3,8 @@
 import Image from "next/image";
 import styles from "./page.module.css";
 import { useEffect, useState } from "react";
+import ArticleModal from "@/components/ArticleModal";
+import CryptoSection from "@/components/CryptoSection";
 
 interface Article {
   _id: string;
@@ -30,6 +32,7 @@ export default function Home() {
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [selectedArticle, setSelectedArticle] = useState<Article | null>(null);
 
   useEffect(() => {
     loadAllNews();
@@ -40,7 +43,7 @@ export default function Home() {
       setLoading(true);
       setError(null);
       
-      // Cargar noticias de cada categoría
+      // Cargar noticias de cada categoría desde la BD (sin llamadas adicionales a Gemini)
       const categories = ['technology', 'business', 'markets'];
       const updatedNews: CategoryNews = {
         technology: [],
@@ -50,15 +53,14 @@ export default function Home() {
 
       for (const category of categories) {
         try {
-          // Obtener y reescribir noticias
+          // Obtener noticias ya guardadas en BD (evita llamadas a Gemini)
           const response = await fetch(
-            `http://localhost:5000/api/auto-rewrite?q=${category}&pageSize=3&language=en`,
-            { method: 'POST' }
+            `http://localhost:5000/api/saved-news?query=${category}&limit=3`
           );
           const data = await response.json();
 
-          if (data.status === 'success') {
-            updatedNews[category as keyof CategoryNews] = data.articles.slice(0, 3);
+          if (data.status === 'success' && data.articles) {
+            updatedNews[category as keyof CategoryNews] = data.articles;
           }
         } catch (err) {
           console.error(`Error cargando ${category}:`, err);
@@ -95,7 +97,7 @@ export default function Home() {
 
   const renderArticleCard = (article: Article, category: keyof CategoryNews) => (
     <article key={article._id} className={styles.article}>
-      {article.urlToImage && (
+      {/* {article.urlToImage && (
         <div className={styles.imageContainer}>
           <img 
             src={article.urlToImage} 
@@ -103,7 +105,7 @@ export default function Home() {
             className={styles.articleImage}
           />
         </div>
-      )}
+      )} */}
       <div className={styles.content}>
         <h3>{article.title}</h3>
         <p className={styles.source}>
@@ -113,20 +115,20 @@ export default function Home() {
           <p>{article.rewritten}</p>
         </div>
         <div className={styles.footer}>
+          <button 
+            className={styles.readMoreBtn}
+            onClick={() => setSelectedArticle(article)}
+          >
+            Leer más
+          </button>
           <a 
             href={article.url} 
             target="_blank" 
             rel="noopener noreferrer"
             className={styles.link}
           >
-            Leer artículo
+            Ir al original
           </a>
-          {/* <button
-            className={styles.deleteBtn}
-            onClick={() => handleDelete(article._id, category)}
-          >
-            Eliminar
-          </button> */}
         </div>
       </div>
     </article>
@@ -188,13 +190,15 @@ export default function Home() {
                 <h2>Mercados</h2>
                 <span className={styles.badge}>{news.markets.length} noticias</span>
               </div>
-              <div className={styles.articlesGrid}>
+              {/* <div className={styles.articlesGrid}>
                 {news.markets.length === 0 ? (
                   <p className={styles.empty}>No hay noticias disponibles</p>
                 ) : (
                   news.markets.map(article => renderArticleCard(article, 'markets'))
                 )}
-              </div>
+              </div> */}
+              {/* Sección de Criptomonedas */}
+            <CryptoSection />
             </section>
 
             {/* Botón para recargar */}
@@ -209,6 +213,13 @@ export default function Home() {
           </>
         )}
       </main>
+
+      {/* Modal de lectura de artículo */}
+      <ArticleModal 
+        isOpen={selectedArticle !== null}
+        article={selectedArticle}
+        onClose={() => setSelectedArticle(null)}
+      />
     </div>
   );
 }

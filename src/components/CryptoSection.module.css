@@ -1,0 +1,299 @@
+.section {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 30px;
+  background: linear-gradient(135deg, #1a1a1a 0%, #2d2d2d 100%);
+  border-radius: 12px;
+  border: 1px solid #333;
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.header h2 {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.subtitle {
+  margin: 0;
+  font-size: 14px;
+  color: #999;
+}
+
+.loading,
+.error {
+  text-align: center;
+  padding: 40px 20px;
+  font-size: 16px;
+}
+
+.loading {
+  color: #999;
+}
+
+.error {
+  color: #e74c3c;
+  background: rgba(231, 76, 60, 0.1);
+  border-radius: 8px;
+  padding: 20px;
+}
+
+.table {
+  width: 100%;
+  background: #0a0a0a;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid #333;
+}
+
+.tableHeader {
+  display: grid;
+  grid-template-columns: 50px 1fr 120px 80px 80px 130px 120px;
+  gap: 12px;
+  padding: 16px;
+  background: #1a1a1a;
+  border-bottom: 1px solid #333;
+  font-weight: 600;
+  font-size: 13px;
+  color: #999;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.tableBody {
+  max-height: 600px;
+  overflow-y: auto;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 50px 1fr 120px 80px 80px 130px 120px;
+  gap: 12px;
+  padding: 16px;
+  border-bottom: 1px solid #222;
+  align-items: center;
+  transition: background-color 0.2s;
+}
+
+.row:hover {
+  background: #1a1a1a;
+}
+
+.rank {
+  text-align: center;
+  font-weight: 600;
+  color: #1a73e8;
+  font-size: 14px;
+}
+
+.name {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.nameInfo {
+  min-width: 0;
+}
+
+.cryptoName {
+  font-weight: 600;
+  color: #ffffff;
+  font-size: 14px;
+}
+
+.symbol {
+  color: #999;
+  font-size: 12px;
+}
+
+.price {
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.change24h,
+.change7d {
+  text-align: right;
+  font-weight: 600;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.arrow {
+  font-size: 12px;
+  margin-right: 2px;
+}
+
+.marketCap {
+  text-align: right;
+  color: #ccc;
+  font-size: 13px;
+}
+
+.volume {
+  text-align: right;
+  color: #999;
+  font-size: 13px;
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 16px;
+  border-top: 1px solid #333;
+}
+
+.footer p {
+  margin: 0;
+  font-size: 12px;
+  color: #999;
+}
+
+.refreshBtn {
+  padding: 8px 16px;
+  background: linear-gradient(135deg, #1a73e8 0%, #1765cc 100%);
+  color: white;
+  border: none;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.refreshBtn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(26, 115, 232, 0.3);
+}
+
+.refreshBtn:active {
+  transform: translateY(0);
+}
+
+/* Scrollbar personalizado */
+.tableBody::-webkit-scrollbar {
+  width: 8px;
+}
+
+.tableBody::-webkit-scrollbar-track {
+  background: #1a1a1a;
+}
+
+.tableBody::-webkit-scrollbar-thumb {
+  background: #444;
+  border-radius: 4px;
+}
+
+.tableBody::-webkit-scrollbar-thumb:hover {
+  background: #555;
+}
+
+/* Responsive */
+@media (max-width: 1200px) {
+  .tableHeader,
+  .row {
+    grid-template-columns: 40px 1fr 100px 70px 70px 110px 100px;
+    gap: 8px;
+    padding: 12px;
+  }
+
+  .header h2 {
+    font-size: 24px;
+  }
+}
+
+@media (max-width: 768px) {
+  .section {
+    padding: 20px;
+  }
+
+  .tableHeader {
+    display: none;
+  }
+
+  .row {
+    display: flex;
+    flex-direction: column;
+    grid-template-columns: none;
+    gap: 12px;
+    padding: 16px;
+    background: #1a1a1a;
+    border-radius: 8px;
+    margin-bottom: 12px;
+    border: 1px solid #333;
+  }
+
+  .rank {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    font-size: 12px;
+  }
+
+  .name {
+    padding-top: 20px;
+  }
+
+  .price,
+  .change24h,
+  .change7d,
+  .marketCap,
+  .volume {
+    text-align: left;
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .price::before {
+    content: 'Precio: ';
+    color: #999;
+    margin-right: 8px;
+  }
+
+  .change24h::before {
+    content: 'Cambio 24h: ';
+    color: #999;
+    margin-right: 8px;
+  }
+
+  .change7d::before {
+    content: 'Cambio 7d: ';
+    color: #999;
+    margin-right: 8px;
+  }
+
+  .marketCap::before {
+    content: 'Cap. Mercado: ';
+    color: #999;
+    margin-right: 8px;
+  }
+
+  .volume::before {
+    content: 'Volumen 24h: ';
+    color: #999;
+    margin-right: 8px;
+  }
+}

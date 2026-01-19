@@ -285,6 +285,105 @@ app.post('/api/auto-rewrite', async (req, res) => {
   }
 });
 
+// Endpoint para pre-cargar noticias en background (sin bloquear)
+app.post('/api/preload-news', async (req, res) => {
+  try {
+    const { categories = ['technology', 'business', 'markets'], pageSize = 5 } = req.body;
+
+    // Responder inmediatamente al cliente
+    res.json({
+      status: 'success',
+      message: 'Precarga iniciada en background'
+    });
+
+    // Procesar noticias en background (sin bloquear respuesta)
+    setImmediate(async () => {
+      for (const category of categories) {
+        try {
+          console.log(`Precargando noticias de ${category}...`);
+          
+          const newsResponse = await axios.get(`${NEWSAPI_BASE}/everything`, {
+            headers: { 'X-Api-Key': NEWSAPI_KEY },
+            params: { q: category, language: 'en', pageSize, sortBy: 'publishedAt' }
+          });
+
+          if (newsResponse.data.status !== 'ok') continue;
+
+          const articles = newsResponse.data.articles || [];
+
+          // Reescribir cada noticia
+          const rewrittenArticles = await Promise.all(
+            articles.map(async (article) => {
+              const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash-lite" });
+              
+              const prompt = `Eres un redactor profesional de noticias.
+Tu tarea es reescribir la siguiente información de forma completamente original.
+No copies frases, estructura ni estilo del texto original.
+No incluyas citas textuales ni menciones a la fuente. Usa un lenguaje claro, informativo y neutral.
+
+Reglas:
+- Cambia completamente la estructura del texto.
+- Usa un enfoque editorial diferente.
+- Mantén solo los hechos relevantes.
+- Longitud aproximada: 250–400 palabras.
+- Devuelve SOLO texto plano.
+
+NOTICIA ORIGINAL:
+${article.title}: ${article.content || article.description}`;
+
+              try {
+                const result = await model.generateContent(prompt);
+                const response = await result.response;
+                return response.text();
+              } catch (err) {
+                console.error('Error reescribiendo:', err.message);
+                return null;
+              }
+            })
+          );
+
+          // Guardar en BD
+          for (let i = 0; i < articles.length; i++) {
+            try {
+              await newsCollection.updateOne(
+                { url: articles[i].url },
+                {
+                  $set: {
+                    title: articles[i].title,
+                    description: articles[i].description,
+                    content: articles[i].content,
+                    url: articles[i].url,
+                    source: articles[i].source.name,
+                    publishedAt: articles[i].publishedAt,
+                    urlToImage: articles[i].urlToImage,
+                    rewritten: rewrittenArticles[i],
+                    query: category,
+                    updatedAt: new Date()
+                  },
+                  $setOnInsert: { createdAt: new Date() }
+                },
+                { upsert: true }
+              );
+            } catch (err) {
+              console.error('Error guardando:', err.message);
+            }
+          }
+
+          console.log(`✅ Precarga completada para ${category}`);
+        } catch (err) {
+          console.error(`Error precargando ${category}:`, err.message);
+        }
+      }
+    });
+  } catch (err) {
+    console.error('Error en preload:', err.message);
+    res.status(500).json({
+      status: 'error',
+      message: 'Error: ' + err.message
+    });
+  }
+});
+
 // Endpoint para obtener todas las noticias guardadas
 app.get('/api/saved-news', async (req, res) => {
   try {
@@ -582,6 +681,114 @@ app.get('/api/newsletter/stats', async (req, res) => {
     });
   }
 });
+
+
+// ======================== ENDPOINTS CRIPTOMONEDAS ========================
+
+// Endpoint para obtener top 10 criptomonedas por capitalización de mercado
+app.get('/api/crypto/top10', async (req, res) => {
+  try {
+    const response = await axios.get('https://api.coingecko.com/api/v3/global', {
+      params: {
+        _vs_currency: 'usd'
+      }
+    });
+
+    // Obtener top 10 por market cap
+    const topResponse = await axios.get('https://api.coingecko.com/api/v3/coins/markets', {
+      params: {
+        vs_currency: 'usd',
+        order: 'market_cap_desc',
+        per_page: 10,
+        page: 1,
+        sparkline: true,
+        price_change_percentage: '24h,7d,30d'
+      }
+    });
+
+    const cryptocurrencies = topResponse.data.map(coin => ({
+      id: coin.id,
+      symbol: coin.symbol.toUpperCase(),
+      name: coin.name,
+      image: coin.image,
+      current_price: coin.current_price,
+      market_cap: coin.market_cap,
+      market_cap_rank: coin.market_cap_rank,
+      volume_24h: coin.total_volume,
+      price_change_percentage_24h: coin.price_change_percentage_24h,
+      price_change_percentage_7d: coin.price_change_percentage_7d,
+      price_change_percentage_30d: coin.price_change_percentage_30d,
+      sparkline_7d: coin.sparkline_in_7d?.price || [],
+      ath: coin.ath,
+      atl: coin.atl,
+      circulating_supply: coin.circulating_supply,
+      total_supply: coin.total_supply
+    }));
+
+    res.json({
+      status: 'success',
+      data: cryptocurrencies,
+      timestamp: new Date()
+    });
+  } catch (err) {
+    console.error('Error fetching crypto data:', err.message);
+    res.status(500).json({
+      status: 'error',
+      message: 'Error al obtener datos de criptomonedas: ' + err.message
+    });
+  }
+});
+
+// Endpoint para obtener datos de una criptomoneda específica
+app.get('/api/crypto/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const response = await axios.get(`https://api.coingecko.com/api/v3/coins/${id}`, {
+      params: {
+        localization: false,
+        tickers: false,
+        market_data: true,
+        community_data: true,
+        developer_data: true
+      }
+    });
+
+    const coin = response.data;
+
+    res.json({
+      status: 'success',
+      data: {
+        id: coin.id,
+        symbol: coin.symbol.toUpperCase(),
+        name: coin.name,
+        image: coin.image?.large,
+        description: coin.description?.en,
+        current_price: coin.market_data?.current_price?.usd,
+        market_cap: coin.market_data?.market_cap?.usd,
+        market_cap_rank: coin.market_cap_rank,
+        volume_24h: coin.market_data?.total_volume?.usd,
+        price_change_24h: coin.market_data?.price_change_24h,
+        price_change_percentage_24h: coin.market_data?.price_change_percentage_24h,
+        circulating_supply: coin.market_data?.circulating_supply,
+        total_supply: coin.market_data?.total_supply,
+        max_supply: coin.market_data?.max_supply,
+        ath: coin.market_data?.ath?.usd,
+        atl: coin.market_data?.atl?.usd,
+        website: coin.links?.homepage?.[0],
+        links: coin.links
+      },
+      timestamp: new Date()
+    });
+  } catch (err) {
+    console.error('Error fetching crypto details:', err.message);
+    res.status(500).json({
+      status: 'error',
+      message: 'Error al obtener datos: ' + err.message
+    });
+  }
+});
+
 
 app.listen(PORT, () => {
   console.log(`Server escuchando en puerto ${PORT}`);
